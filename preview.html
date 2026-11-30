@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AURUM — layout validation preview</title>
+<style>body{margin:0;background:#101114;color:#e8e4da;font:13px/1.45 system-ui,sans-serif}header{padding:14px 18px;position:sticky;top:0;background:#101114ee;border-bottom:1px solid #2a2c33;z-index:2}
+select{background:#1c1e24;color:#e8e4da;border:1px solid #3a3d46;border-radius:6px;padding:6px 8px}main{padding:14px 18px}canvas{background:#17181d;border:1px solid #2a2c33;border-radius:8px;max-width:100%}
+h3{margin:18px 0 6px;color:#d4a85a}ul{margin:4px 0;padding-left:18px}.ok{color:#6fd08c}.bad{color:#ff7a7a}.leg span{display:inline-block;margin-right:14px}.leg i{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:5px;border-radius:2px}</style></head>
+<body><header><b>AURUM · top-down layout validation</b> &nbsp; <select id="sel"></select> &nbsp; <label><input type="checkbox" id="cl" checked> clearance zones</label>
+<div class="leg"><span><i style="background:#6fd08c55;border:1px solid #6fd08c"></i>front clearance</span><span><i style="background:#5b8def"></i>arrow = facing</span><span><i style="background:none;border:1px dashed #ffd166"></i>door swing</span><span><i style="background:#ffd166"></i>sofa→TV sight line</span></div></header>
+<main id="m"></main>
+<script src="js/data.js"></script><script src="js/layout.js"></script><script src="js/validate.js"></script><script src="js/plan.js"></script><script src="js/arch.js"></script>
+<script>
+const A=AURUM,sel=document.getElementById('sel'),M=document.getElementById('m'),cl=document.getElementById('cl');
+A.PROPS.forEach(p=>sel.add(new Option(p.name,p.id)));sel.value=new URLSearchParams(location.search).get('p')||A.PROPS[0].id;
+const COL={bed:'#5b8def',bedside:'#7aa2f0',wardrobe:'#a67c52',sofa:'#e07a5f',chair:'#f2cc8f',table:'#c9ada7',tv:'#222',desk:'#9b7be0',counter:'#f5a04a',island:'#f5a04a',fridge:'#bbb',wc:'#27b3a6',basin:'#27b3a6',shower:'#27b3a6',tub:'#27b3a6',shelf:'#8d6e4f',plant:'#59c46f',rug:'#ffffff14',bench:'#c08457',dresser:'#a67c52',washer:'#aaa',rack:'#8d6e4f',recliner:'#e07a5f',car:'#ddd',pool:'#4cc9f0',lounger:'#90e0ef',spa:'#4cc9f0'};
+const FD={wardrobe:.65,counter:.75,fridge:.7,dresser:.5,shelf:.35,desk:.5,basin:.55,wc:.5,shower:.5,island:.75,washer:.6,sofa:.3};
+function draw(){
+ const P=A.byId(sel.value)||A.PROPS.find(p=>p.id===sel.value),L=A.buildLayout(P);M.innerHTML='';
+ L.levels.forEach((lv,li)=>{
+  const rs=lv.rooms.filter(r=>!r.void),all=lv.rooms.flatMap(r=>r.rects);const x0=Math.min(...all.map(q=>q[0]))-1,z0=Math.min(...all.map(q=>q[1]))-1,x1=Math.max(...all.map(q=>q[2]))+1,z1=Math.max(...all.map(q=>q[3]))+1;
+  const S=Math.min(70,Math.min((innerWidth-50)/(x1-x0),(innerHeight-120)/(z1-z0))),c=document.createElement('canvas');c.width=(x1-x0)*S;c.height=(z1-z0)*S;const g=c.getContext('2d');
+  const X=v=>(v-x0)*S,Z=v=>(v-z0)*S;
+  g.font='11px system-ui';
+  rs.forEach(r=>{r.rects.forEach(q=>{g.fillStyle=r.out?'#1d2a2e':'#1f2128';g.fillRect(X(q[0]),Z(q[1]),(q[2]-q[0])*S,(q[3]-q[1])*S);g.strokeStyle='#33363f';g.strokeRect(X(q[0]),Z(q[1]),(q[2]-q[0])*S,(q[3]-q[1])*S);});});
+  lv.pieces.filter(p=>p.y0<1.2&&(p.col||p.glass)).forEach(p=>{g.fillStyle=p.glass?'#4cc9f066':'#8a8d97';g.fillRect(X(p.x0),Z(p.z0),(p.x1-p.x0)*S,(p.z1-p.z0)*S);});
+  // furniture clearance
+  if(cl.checked)lv.furn.forEach(f=>{const d=FD[f.type];if(!d)return;const r=A.place.frontRect(f,d,.04);g.fillStyle='#6fd08c33';g.strokeStyle='#6fd08c';g.setLineDash([3,3]);g.fillRect(X(r[0]),Z(r[1]),(r[2]-r[0])*S,(r[3]-r[1])*S);g.strokeRect(X(r[0]),Z(r[1]),(r[2]-r[0])*S,(r[3]-r[1])*S);g.setLineDash([]);});
+  // door swings
+  lv.openings.forEach(o=>{if(o.kind==='w'||o.kind==='W'){g.strokeStyle='#4cc9f0';g.lineWidth=3;g.beginPath();if(o.hor){g.moveTo(X(o.x-o.w/2),Z(o.z));g.lineTo(X(o.x+o.w/2),Z(o.z));}else{g.moveTo(X(o.x),Z(o.z-o.w/2));g.lineTo(X(o.x),Z(o.z+o.w/2));}g.stroke();g.lineWidth=1;return;}
+   g.strokeStyle='#ffd166';g.setLineDash([4,3]);g.beginPath();const w=o.w*S;if(o.hor){g.arc(X(o.x-o.w/2),Z(o.z),w,0,Math.PI/2);}else{g.arc(X(o.x),Z(o.z-o.w/2),w,0,Math.PI/2);}g.stroke();g.setLineDash([]);});
+  // furniture
+  lv.furn.forEach(f=>{const col=COL[f.type]||'#999';g.fillStyle=col;g.globalAlpha=f.type==='rug'?1:.92;g.fillRect(X(f.x0),Z(f.z0),(f.x1-f.x0)*S,(f.z1-f.z0)*S);g.globalAlpha=1;g.strokeStyle='#000a';g.strokeRect(X(f.x0),Z(f.z0),(f.x1-f.x0)*S,(f.z1-f.z0)*S);
+   if(f.type==='rug')return;const cx=(f.x0+f.x1)/2,cz=(f.z0+f.z1)/2,v={s:[0,1],n:[0,-1],e:[1,0],w:[-1,0]}[f.facing]||[0,1],L2=Math.min(.45,Math.min(f.x1-f.x0,f.z1-f.z0)*.5+.1);
+   g.strokeStyle='#fff';g.fillStyle='#fff';g.lineWidth=1.6;g.beginPath();g.moveTo(X(cx),Z(cz));const ex=X(cx+v[0]*L2),ez=Z(cz+v[1]*L2);g.lineTo(ex,ez);g.stroke();g.beginPath();g.arc(ex,ez,2.6,0,6.3);g.fill();g.lineWidth=1;
+   if((f.x1-f.x0)*S>28)g.fillStyle='#000c',g.fillText(f.type,X(f.x0)+3,Z(f.z0)+11);});
+  // sofa → TV sight lines
+  lv.furn.filter(f=>f.type==='tv').forEach(t=>{const tc=[(t.x0+t.x1)/2,(t.z0+t.z1)/2];lv.furn.filter(f=>(f.type==='sofa'||(f.type==='chair'&&f.o&&f.o.arm))&&Math.hypot((f.x0+f.x1)/2-tc[0],(f.z0+f.z1)/2-tc[1])<6).forEach(s=>{g.strokeStyle='#ffd166';g.globalAlpha=.8;g.beginPath();g.moveTo(X((s.x0+s.x1)/2),Z((s.z0+s.z1)/2));g.lineTo(X(tc[0]),Z(tc[1]));g.stroke();g.globalAlpha=1;});});
+  rs.forEach(r=>{g.fillStyle='#e8e4da99';g.font='bold 12px system-ui';g.fillText(r.name,X(r.cx)-g.measureText(r.name).width/2,Z(r.cz)+4);});
+  const h=document.createElement('h3');h.textContent=(L.levels.length>1?lv.name:P.name)+' — '+rs.length+' rooms';M.append(h,c);});
+ const rep=[...(L.report||[]),...A.place.circulation(L)],pl=L.planLog||[];
+ const h=document.createElement('h3');h.textContent='Planner decisions';M.append(h);const u=document.createElement('ul');pl.forEach(m=>{const li=document.createElement('li');li.textContent=m;u.append(li);});M.append(u);
+ const h2=document.createElement('h3');h2.textContent='Validation: '+(rep.length?rep.length+' item(s) still flagged':'all checks pass');h2.className=rep.length?'bad':'ok';M.append(h2);const u2=document.createElement('ul');rep.forEach(m=>{const li=document.createElement('li');li.textContent=m;u2.append(li);});M.append(u2);
+ const ar=A.arch.audit(L);const ha=document.createElement('h3');ha.textContent='Architecture audit: '+ar.errors.length+' error(s), '+ar.warns.length+' warning(s)';ha.className=ar.errors.length?'bad':'ok';M.append(ha);const ua=document.createElement('ul');ar.errors.forEach(m=>{const li=document.createElement('li');li.className='bad';li.textContent='ERROR '+m;ua.append(li);});ar.warns.forEach(m=>{const li=document.createElement('li');li.textContent=m;ua.append(li);});ar.info.forEach(m=>{const li=document.createElement('li');li.style.opacity=.6;li.textContent=m;ua.append(li);});M.append(ua);
+ const h3=document.createElement('h3');h3.textContent='Automatic corrections';M.append(h3);const u3=document.createElement('ul');(L.placeLog||[]).forEach(m=>{const li=document.createElement('li');li.textContent=m;u3.append(li);});M.append(u3);}
+sel.onchange=()=>{history.replaceState(0,'','?p='+sel.value);draw()};cl.onchange=draw;draw();
+</script></body></html>
